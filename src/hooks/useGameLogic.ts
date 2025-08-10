@@ -49,6 +49,7 @@ export const useGameLogic = () => {
   const touchState = useRef<{ [key: string]: boolean }>({});
   const gameLoopRef = useRef<number>();
   const lastUpdateTime = useRef<number>(performance.now());
+  const isHandlingKO = useRef(false);
 
   useEffect(() => {
     try {
@@ -97,11 +98,15 @@ export const useGameLogic = () => {
     };
   }, [handleKeyDown, handleKeyUp]);
 
-  const resetRound = useCallback(() => {
-    setPlayers(currentPlayers => [
-      { ...currentPlayers[0], ...INITIAL_PLAYER_STATE, position: { x: -ARENA_RADIUS / 2, y: 0 }, score: currentPlayers[0].score },
-      { ...currentPlayers[1], ...INITIAL_PLAYER_STATE, position: { x: ARENA_RADIUS / 2, y: 0 }, score: currentPlayers[1].score },
-    ]);
+  const resetRound = useCallback((resetScores = false) => {
+    setPlayers(currentPlayers => {
+        const p1Score = resetScores ? 0 : currentPlayers[0].score;
+        const p2Score = resetScores ? 0 : currentPlayers[1].score;
+        return [
+            { ...currentPlayers[0], ...INITIAL_PLAYER_STATE, position: { x: -ARENA_RADIUS / 2, y: 0 }, score: p1Score },
+            { ...currentPlayers[1], ...INITIAL_PLAYER_STATE, position: { x: ARENA_RADIUS / 2, y: 0 }, score: p2Score },
+        ]
+    });
   }, []);
 
   const startCountdown = useCallback((onComplete: () => void) => {
@@ -123,36 +128,40 @@ export const useGameLogic = () => {
   }, []);
 
   const handleKO = useCallback((loserId: number) => {
-    if (gameState !== 'playing') return;
+    if (isHandlingKO.current) return;
+    isHandlingKO.current = true;
+
     setGameState('ko');
     const winnerId = loserId === 1 ? 2 : 1;
     
     setKoMessage(`PLAYER ${winnerId} SCORES!`);
     
-    let matchWinner = null;
-
     setPlayers(prevPlayers => {
         const newPlayers = [...prevPlayers] as [PlayerState, PlayerState];
         const winnerPlayer = newPlayers[winnerId - 1];
-        winnerPlayer.score++;
         
-        if (winnerPlayer.score >= WINNING_SCORE) {
-          matchWinner = winnerId;
+        if (winnerPlayer.score < WINNING_SCORE) {
+          winnerPlayer.score++;
+        }
+        
+        const matchWinner = winnerPlayer.score >= WINNING_SCORE ? winnerId : null;
+
+        if (matchWinner) {
+            setWinner(matchWinner);
+            setGameState('post-match');
+            setWins(prev => winnerId === 1 ? { ...prev, player1: prev.player1 + 1 } : { ...prev, player2: prev.player2 + 1 });
+        } else {
+            setTimeout(() => {
+                resetRound();
+                startCountdown(() => {
+                  setGameState('playing');
+                  isHandlingKO.current = false;
+                });
+            }, 2000);
         }
         return newPlayers;
     });
-
-    if (matchWinner) {
-        setWinner(matchWinner);
-        setGameState('post-match');
-        setWins(prev => winnerId === 1 ? { ...prev, player1: prev.player1 + 1 } : { ...prev, player2: prev.player2 + 1 });
-    } else {
-      setTimeout(() => {
-          resetRound();
-          startCountdown(() => setGameState('playing'));
-      }, 2000);
-    }
-  }, [gameState, resetRound, startCountdown]);
+  }, [resetRound, startCountdown]);
 
   const gameTick = useCallback(() => {
     const now = performance.now();
@@ -165,17 +174,13 @@ export const useGameLogic = () => {
       // Update players
       newPlayers.forEach(player => {
         const controls = PLAYER_CONTROLS[player.id];
-        const playerControls = Object.entries(controls).reduce((acc, [key, value]) => {
-          acc[key as keyof typeof controls] = value.toLowerCase();
-          return acc;
-        }, {} as typeof controls);
 
         const input = {
-          up: keysPressed.current[playerControls.up] || touchState.current[`p${player.id}_up`],
-          down: keysPressed.current[playerControls.down] || touchState.current[`p${player.id}_down`],
-          left: keysPressed.current[playerControls.left] || touchState.current[`p${player.id}_left`],
-          right: keysPressed.current[playerControls.right] || touchState.current[`p${player.id}_right`],
-          dash: keysPressed.current[playerControls.dash] || touchState.current[`p${player.id}_dash`],
+          up: keysPressed.current[controls.up] || touchState.current[`p${player.id}_up`],
+          down: keysPressed.current[controls.down] || touchState.current[`p${player.id}_down`],
+          left: keysPressed.current[controls.left] || touchState.current[`p${player.id}_left`],
+          right: keysPressed.current[controls.right] || touchState.current[`p${player.id}_right`],
+          dash: keysPressed.current[controls.dash] || touchState.current[`p${player.id}_dash`],
         };
 
         // Movement
@@ -280,6 +285,7 @@ export const useGameLogic = () => {
   }, [gameState, gameTick]);
 
   const handleStartGame = useCallback(() => {
+    isHandlingKO.current = false;
     startCountdown(() => {
       setGameState('playing');
     });
@@ -287,8 +293,7 @@ export const useGameLogic = () => {
 
   const handleResetGame = useCallback(() => {
     setWinner(null);
-    setPlayers(createInitialPlayers());
-    resetRound();
+    resetRound(true);
     handleStartGame();
   }, [resetRound, handleStartGame]);
 
