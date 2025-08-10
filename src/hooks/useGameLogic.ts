@@ -74,11 +74,11 @@ export const useGameLogic = () => {
   }, [wins]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    keysPressed.current[e.key.toLowerCase()] = true;
+    keysPressed.current[e.key] = true;
   }, []);
 
   const handleKeyUp = useCallback((e: KeyboardEvent) => {
-    keysPressed.current[e.key.toLowerCase()] = false;
+    keysPressed.current[e.key] = false;
   }, []);
 
   const handleTouchStart = useCallback((key: string) => {
