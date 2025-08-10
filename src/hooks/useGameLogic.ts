@@ -73,11 +73,11 @@ export const useGameLogic = () => {
   }, [wins]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    keysPressed.current[e.key] = true;
+    keysPressed.current[e.key.toLowerCase()] = true;
   }, []);
 
   const handleKeyUp = useCallback((e: KeyboardEvent) => {
-    keysPressed.current[e.key] = false;
+    keysPressed.current[e.key.toLowerCase()] = false;
   }, []);
 
   const handleTouchStart = useCallback((key: string) => {
@@ -123,21 +123,27 @@ export const useGameLogic = () => {
   }, []);
 
   const handleKO = useCallback((loserId: number) => {
+    if (gameState !== 'playing') return;
     setGameState('ko');
     const winnerId = loserId === 1 ? 2 : 1;
     
     setKoMessage(`PLAYER ${winnerId} SCORES!`);
     
+    let matchWinner = null;
+
     setPlayers(prevPlayers => {
         const newPlayers = [...prevPlayers] as [PlayerState, PlayerState];
-        newPlayers[winnerId - 1].score++;
+        const winnerPlayer = newPlayers[winnerId - 1];
+        winnerPlayer.score++;
+        
+        if (winnerPlayer.score >= WINNING_SCORE) {
+          matchWinner = winnerId;
+        }
         return newPlayers;
     });
 
-    const newWinnerScore = players[winnerId - 1].score + 1;
-
-    if (newWinnerScore >= WINNING_SCORE) {
-        setWinner(winnerId);
+    if (matchWinner) {
+        setWinner(matchWinner);
         setGameState('post-match');
         setWins(prev => winnerId === 1 ? { ...prev, player1: prev.player1 + 1 } : { ...prev, player2: prev.player2 + 1 });
     } else {
@@ -146,7 +152,7 @@ export const useGameLogic = () => {
           startCountdown(() => setGameState('playing'));
       }, 2000);
     }
-  }, [players, resetRound, startCountdown]);
+  }, [gameState, resetRound, startCountdown]);
 
   const gameTick = useCallback(() => {
     const now = performance.now();
@@ -160,7 +166,7 @@ export const useGameLogic = () => {
       newPlayers.forEach(player => {
         const controls = PLAYER_CONTROLS[player.id];
         const playerControls = Object.entries(controls).reduce((acc, [key, value]) => {
-          acc[key as keyof typeof controls] = player.id === 1 ? value.toLowerCase() : value;
+          acc[key as keyof typeof controls] = value.toLowerCase();
           return acc;
         }, {} as typeof controls);
 
