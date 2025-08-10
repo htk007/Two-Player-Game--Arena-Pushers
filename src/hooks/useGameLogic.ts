@@ -73,11 +73,11 @@ export const useGameLogic = () => {
   }, [wins]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    keysPressed.current[e.key.toLowerCase()] = true;
+    keysPressed.current[e.key] = true;
   }, []);
 
   const handleKeyUp = useCallback((e: KeyboardEvent) => {
-    keysPressed.current[e.key.toLowerCase()] = false;
+    keysPressed.current[e.key] = false;
   }, []);
 
   const handleTouchStart = useCallback((key: string) => {
@@ -159,12 +159,17 @@ export const useGameLogic = () => {
       // Update players
       newPlayers.forEach(player => {
         const controls = PLAYER_CONTROLS[player.id];
+        const playerControls = Object.entries(controls).reduce((acc, [key, value]) => {
+          acc[key as keyof typeof controls] = player.id === 1 ? value.toLowerCase() : value;
+          return acc;
+        }, {} as typeof controls);
+
         const input = {
-          up: keysPressed.current[controls.up] || touchState.current[`p${player.id}_up`],
-          down: keysPressed.current[controls.down] || touchState.current[`p${player.id}_down`],
-          left: keysPressed.current[controls.left] || touchState.current[`p${player.id}_left`],
-          right: keysPressed.current[controls.right] || touchState.current[`p${player.id}_right`],
-          dash: keysPressed.current[controls.dash] || touchState.current[`p${player.id}_dash`],
+          up: keysPressed.current[playerControls.up] || touchState.current[`p${player.id}_up`],
+          down: keysPressed.current[playerControls.down] || touchState.current[`p${player.id}_down`],
+          left: keysPressed.current[playerControls.left] || touchState.current[`p${player.id}_left`],
+          right: keysPressed.current[playerControls.right] || touchState.current[`p${player.id}_right`],
+          dash: keysPressed.current[playerControls.dash] || touchState.current[`p${player.id}_dash`],
         };
 
         // Movement
